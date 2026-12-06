@@ -23,6 +23,21 @@ app.use(methodOverride("_method"));
 app.engine("ejs", ejsMate);
 app.use(express.static(path.join(__dirname, "/public")));
 
+// Read-only demo mode: editing works only when ADMIN_MODE=true (set it in your local .env, NOT on Render)
+const isAdmin = process.env.ADMIN_MODE === "true";
+
+app.use((req, res, next) => {
+    res.locals.isAdmin = isAdmin;
+    next();
+});
+
+const requireAdmin = (req, res, next) => {
+    if (!isAdmin) {
+        throw new ExpressError(403, "This is a read-only demo.");
+    }
+    next();
+};
+
 main()
   .then(() => {
     console.log("connected to DB");
@@ -36,15 +51,13 @@ app.get("/", (req, res) => {
 });
 
 const validateListing = (req, res, next) => {
-    let result = listingSchema.validate(req.body);
+    let { error } = listingSchema.validate(req.body);
     if (error) {
         let errMsg = error.details.map((el) => el.message).join(",");
         throw new ExpressError(400, errMsg);
     } else {
         next();
     }
-
-    //let { error } = listingSchema.validate(req.body);
 };
 
 //Index Route
@@ -54,7 +67,7 @@ app.get("/listings", wrapAsync(async (req, res) => {
 }));
 
 //New Route
-app.get("/listings/new", (req, res) => {
+app.get("/listings/new", requireAdmin, (req, res) => {
     res.render("listings/new.ejs");
 });
 
@@ -66,46 +79,32 @@ app.get("/listings/:id", wrapAsync(async (req, res) => {
 }));
 
 //Create Route
-app.post("/listings", validateListing, wrapAsync(async (req, res) => {    
+app.post("/listings", requireAdmin, validateListing, wrapAsync(async (req, res) => {
     const newListing = new Listing(req.body.listing);
     await newListing.save();
     res.redirect("/listings");
 }));
 
 //Edit Route
-app.get("/listings/:id/edit", wrapAsync(async (req, res) => {
+app.get("/listings/:id/edit", requireAdmin, wrapAsync(async (req, res) => {
     let {id} = req.params;
     const listing = await Listing.findById(id);
     res.render("listings/edit.ejs", {listing});
 }));
 
 //Update Route
-app.put("/listings/:id", validateListing, wrapAsync(async (req, res) => {
+app.put("/listings/:id", requireAdmin, validateListing, wrapAsync(async (req, res) => {
     let {id} = req.params;
     await Listing.findByIdAndUpdate(id, {...req.body.listing});
     res.redirect(`/listings/${id}`);
 }));
 
 //Delete Route
-app.delete("/listings/:id", wrapAsync(async (req, res) => {
+app.delete("/listings/:id", requireAdmin, wrapAsync(async (req, res) => {
     let {id} = req.params;
     await Listing.findByIdAndDelete(id);
     res.redirect("/listings");
 }));
-
-// app.get("/testListing", async (req, res) => {
-//     let sampleListing = new Listing({
-//         title: "My New Villa",
-//         description: "By the beach",
-//         price: 1200,
-//         location: "Calangute, Goa",
-//         country: "India",
-//     });
-
-//     await sampleListing.save();
-//     console.log("sample was saved");
-//     res.send("successful testing");
-// });
 
 app.use((req, res, next) => {
     next(new ExpressError(404, "Page Not Found!"));
@@ -114,7 +113,6 @@ app.use((req, res, next) => {
 app.use((err, req, res, next) => {
     let {statusCode = 500, message = "Something went wrong!"} = err;
     res.status(statusCode).render("error.ejs", {message});
-    // res.status(statusCode).send(message);
 });
 
 const PORT = process.env.PORT || 8080;
