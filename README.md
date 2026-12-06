@@ -1,3 +1,5 @@
+🔗 **Live Demo:** [Open the website](https://wanderlust-9m0c.onrender.com)
+
 # Wanderlust
 
 A travel accommodation listing platform for discovering places to stay.
